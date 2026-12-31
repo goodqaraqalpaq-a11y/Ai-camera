@@ -1,0 +1,66 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Prepare AI model (use custom model.tflite or export YOLO11n)
+        run: |
+          mkdir -p app/src/main/assets
+          if [ -f app/src/main/assets/model.tflite ]; then
+            echo "Found custom model.tflite in assets — keeping it!"
+            ls -lh app/src/main/assets/model.tflite
+          else
+            echo "No custom model.tflite found. Exporting base YOLO11n..."
+            python3 -m pip install --upgrade pip
+            python3 -m pip install "ultralytics>=8.3.0" "litert-torch" "onnx" "onnxruntime" || python3 -m pip install "ultralytics>=8.3.0" "onnx2tf" "tensorflow"
+            python3 - << 'EOF'
+          import glob, shutil
+          from ultralytics import YOLO
+
+          model = YOLO("yolo11n.pt")
+          try:
+              out = model.export(format="litert", imgsz=640)
+          except Exception as e:
+              print("litert export fallback to tflite:", e)
+              out = model.export(format="tflite", imgsz=640)
+
+          candidates = sorted(glob.glob("**/*.tflite", recursive=True))
+          print("Exported candidates:", candidates)
+          float_models = [c for c in candidates if "float32" in c or "fp32" in c or "int8" not in c]
+          chosen = float_models[0] if float_models else candidates[0]
+          shutil.copy2(chosen, "app/src/main/assets/model.tflite")
+          print("Copied to app/src/main/assets/model.tflite:", chosen)
+          EOF
+            ls -lh app/src/main/assets/model.tflite
+          fi
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PersonScannerAI-YOLO11-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

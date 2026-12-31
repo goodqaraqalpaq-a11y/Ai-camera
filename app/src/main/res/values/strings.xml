@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PersonScanner AI</string>
+    <string name="camera_permission_needed">Для работы ИИ-сканера нужен доступ к камере</string>
+    <string name="grant_permission">Разрешить камеру</string>
+</resources>
